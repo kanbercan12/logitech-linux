@@ -48,6 +48,24 @@ class Daemon:
     async def cmd_apply(self, args):
         await self.apply(args["id"], args["settings"])
 
+    async def check_hotplug(self, seen: dict, settle: float = 2.0) -> None:
+        """Yeni takılan, ayarı kendinde saklamayan cihaza son ayarları uygular."""
+        for id, dev in self.devices.items():
+            now = dev.present()
+            before, seen[id] = seen.get(id), now
+            if now and before is False and not dev.onboard and self.last.get(id):
+                await asyncio.sleep(settle)
+                try:
+                    await self.apply(id, self.last[id])
+                except Exception as e:
+                    log.warning("%s yeniden ayarlanamadı: %s", id, e)
+
+    async def watch(self) -> None:
+        seen = {}
+        while True:
+            await self.check_hotplug(seen)
+            await asyncio.sleep(3)
+
     async def apply(self, id: str, settings: dict) -> None:
         dev = self.device(id)
         async with self.locks[id]:
@@ -57,7 +75,9 @@ class Daemon:
 
 
 def build_devices() -> list:
-    return []
+    from lgk.devices.mouse import Mouse
+    from lgk.devices.ratbag import RatbagBackend
+    return [Mouse(RatbagBackend())]
 
 
 async def run() -> None:
@@ -67,9 +87,11 @@ async def run() -> None:
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop.set)
     server = await ipc.serve(ipc.socket_path(), daemon.handle)
+    watcher = asyncio.create_task(daemon.watch())
     try:
         await stop.wait()
     finally:
+        watcher.cancel()
         server.close()
         ipc.socket_path().unlink(missing_ok=True)
 

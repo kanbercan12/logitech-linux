@@ -5,7 +5,9 @@ from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QListWidget, QMainWindow,
                                QMenu, QScrollArea, QStackedWidget, QSystemTrayIcon, QWidget)
 
-PAGES: list[tuple[str, type]] = []  # (başlık, QWidget sınıfı); sekmeler eklenir
+from lgk.gui.mouse_tab import MouseTab
+
+PAGES = [("Fare", MouseTab)]
 
 
 class Window(QMainWindow):
