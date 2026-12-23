@@ -197,6 +197,18 @@ class Audio:
             elif direction in self.previous:
                 await self.run(["pactl", f"set-default-{direction}", self.previous.pop(direction) or real])
 
+    async def heal(self) -> None:
+        """Varsayılan aygıt kendiliğinden düz kulaklığa dönmüşse efektlere geri alır."""
+        chain = {"sink": ("surround", "eq"), "source": ("denoise",)}
+        for index, (direction, kinds) in enumerate(chain.items()):
+            first = next((NODE[k] for k in kinds if k in self.active), None)
+            if not first:
+                continue
+            current = (await self.run(["pactl", f"get-default-{direction}"])).strip()
+            # hoparlör gibi başka bir aygıt kullanıcının seçimidir, ona dokunulmaz
+            if current != first and current == find_nodes(await self._dump())[index]:
+                await self.run(["pactl", f"set-default-{direction}", first])
+
     async def _wait_node(self, name):
         for _ in range(50):
             if name in self._ids(await self._dump()):

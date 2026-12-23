@@ -225,6 +225,12 @@ class Daemon:
                     await self.apply(id, self.stored(dev))
                 except Exception as e:
                     log.warning("%s yeniden ayarlanamadı: %s", id, e)
+            if now and (heal := getattr(dev, "heal", None)):
+                async with self.locks[id]:
+                    try:
+                        await heal()
+                    except (OSError, ValueError) as e:
+                        log.warning("%s denetlenemedi: %s", id, e)
 
     async def watch(self) -> None:
         seen = {}

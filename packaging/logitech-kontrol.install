@@ -1,0 +1,17 @@
+post_install() {
+  udevadm control --reload
+  udevadm trigger --subsystem-match=input --subsystem-match=hidraw --subsystem-match=misc
+  modprobe uinput || true
+  cat <<'M'
+==> Kendi kullanıcınla (sudo olmadan) bir kez çalıştır:
+    systemctl --user enable --now lgk.service
+    kwriteconfig6 --file kwinrc --group Plugins --key logitech-kontrolEnabled true
+    qdbus6 org.kde.KWin /KWin reconfigure
+==> Not: cihaz izinleri, oturumundaki programların Logitech klavyenin
+    tuşlarını okuyabilmesine olanak verir.
+M
+}
+
+post_upgrade() {
+  echo "==> Güncellemeden sonra: systemctl --user restart lgk.service"
+}

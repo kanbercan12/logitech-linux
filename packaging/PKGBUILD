@@ -1,0 +1,44 @@
+# Maintainer: kanbercan
+pkgname=logitech-kontrol-git
+pkgver=r0
+pkgrel=1
+pkgdesc="G502 HERO SE, G512 RGB ve G432 için KDE Plasma yönetim programı (resmi olmayan)"
+arch=('any')
+url="https://github.com/kanbercan12/logitech-linux"
+license=('MIT')
+depends=('python' 'pyside6' 'python-evdev' 'python-dbus-next' 'libratbag' 'openrgb'
+         'pipewire' 'wireplumber' 'libpulse' 'libmysofa' 'noise-suppression-for-voice')
+makedepends=('git')
+checkdepends=('python-pytest')
+provides=('logitech-kontrol')
+conflicts=('logitech-kontrol')
+install=logitech-kontrol.install
+source=("logitech-kontrol::git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd logitech-kontrol
+  printf 'r%s.%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+check() {
+  cd logitech-kontrol
+  QT_QPA_PLATFORM=offscreen python -m pytest -q -p no:cacheprovider
+}
+
+package() {
+  cd logitech-kontrol
+  local app=/usr/lib/logitech-kontrol
+  find lgk -name '*.py' -exec install -Dm644 {} "$pkgdir$app/{}" \;
+  install -Dm644 system/70-logitech-kontrol.rules -t "$pkgdir/usr/lib/udev/rules.d/"
+  echo uinput | install -Dm644 /dev/stdin "$pkgdir/usr/lib/modules-load.d/logitech-kontrol.conf"
+  install -Dm644 system/lgk.service -t "$pkgdir/usr/lib/systemd/user/"
+  sed -i "s|@ROOT@|$app|g" "$pkgdir/usr/lib/systemd/user/lgk.service"
+  install -d "$pkgdir/usr/share/applications"
+  sed "s|@ROOT@|$app|g; s|@ARGS@||" system/logitech-kontrol.desktop \
+    > "$pkgdir/usr/share/applications/logitech-kontrol.desktop"
+  install -Dm644 kwin/metadata.json -t "$pkgdir/usr/share/kwin/scripts/logitech-kontrol/"
+  install -Dm644 kwin/contents/code/main.js -t "$pkgdir/usr/share/kwin/scripts/logitech-kontrol/contents/code/"
+  install -Dm644 README.md -t "$pkgdir/usr/share/doc/logitech-kontrol/"
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"
+}

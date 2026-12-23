@@ -97,3 +97,41 @@ def test_effects_off_restores_default():
 
     asyncio.run(main())
     assert sorted(rig.killed) == ["eq", "surround"] and rig.default == "hdmi"
+
+
+def healed(default, settings={**OFF, "eq_on": True, "surround": True}):
+    rig = Rig()
+    audio = Audio(rig.run, rig.spawn)
+
+    async def main():
+        await audio.apply(settings)
+        rig.default = default
+        await audio.heal()
+
+    asyncio.run(main())
+    return rig.default
+
+
+def test_heal_restores_effects_when_output_fell_back_to_headset():
+    assert healed(SINK) == "lgk_surround"
+
+
+def test_heal_leaves_another_output_chosen_by_user():
+    assert healed("hdmi") == "hdmi"
+
+
+def test_heal_does_nothing_with_effects_off():
+    assert healed(SINK, OFF) == SINK
+
+
+def test_heal_restores_denoised_mic():
+    rig = Rig()  # Rig varsayılan mikrofon olarak hep gerçek aygıtı bildirir
+    audio = Audio(rig.run, rig.spawn)
+
+    async def main():
+        await audio.apply({**OFF, "denoise": True})
+        rig.commands.clear()
+        await audio.heal()
+
+    asyncio.run(main())
+    assert ["pactl", "set-default-source", "lgk_mic"] in rig.commands
