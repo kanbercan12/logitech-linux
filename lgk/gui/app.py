@@ -5,10 +5,11 @@ from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QListWidget, QMainWindow,
                                QMenu, QScrollArea, QStackedWidget, QSystemTrayIcon, QWidget)
 
+from lgk.gui.audio_tab import AudioTab
 from lgk.gui.keyboard_tab import KeyboardTab
 from lgk.gui.mouse_tab import MouseTab
 
-PAGES = [("Fare", MouseTab), ("Klavye", KeyboardTab)]
+PAGES = [("Fare", MouseTab), ("Klavye", KeyboardTab), ("Kulaklık", AudioTab)]
 
 
 class Window(QMainWindow):

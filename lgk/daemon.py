@@ -39,6 +39,11 @@ class Daemon:
             raise ValueError(f"Bilinmeyen cihaz: {id}")
         return self.devices[id]
 
+    def stored(self, dev) -> dict:
+        """Saklanan ayarlar; sistemden canlı okunanlar hariç."""
+        live = getattr(dev, "live", ())
+        return {k: v for k, v in self.last.get(dev.id, {}).items() if k not in live}
+
     async def cmd_list(self, args):
         return list(self.devices)
 
@@ -47,21 +52,21 @@ class Daemon:
         async with self.locks[dev.id]:
             state = await dev.state()
         if not getattr(dev, "onboard", False):  # cihazdan okunamayan ayarlar
-            state["settings"] = merge(state["settings"], self.last.get(dev.id, {}))
+            state["settings"] = merge(state["settings"], self.stored(dev))
         return state
 
     async def cmd_apply(self, args):
         await self.apply(args["id"], args["settings"])
 
     async def check_hotplug(self, seen: dict, settle: float = 2.0) -> None:
-        """Yeni takılan, ayarı kendinde saklamayan cihaza son ayarları uygular."""
+        """Açılışta ve takılınca, ayarı kendinde saklamayan cihaza son ayarları uygular."""
         for id, dev in self.devices.items():
             now = dev.present()
             before, seen[id] = seen.get(id), now
-            if now and before is False and not dev.onboard and self.last.get(id):
+            if now and before is not True and not dev.onboard and self.stored(dev):
                 await asyncio.sleep(settle)
                 try:
-                    await self.apply(id, self.last[id])
+                    await self.apply(id, self.stored(dev))
                 except Exception as e:
                     log.warning("%s yeniden ayarlanamadı: %s", id, e)
 
@@ -75,7 +80,7 @@ class Daemon:
         dev = self.device(id)
         async with self.locks[id]:
             if not getattr(dev, "onboard", False):
-                settings = merge(self.last.get(id, {}), settings)
+                settings = merge(self.stored(dev), settings)
             await dev.apply(settings)
         self.last[id] = merge(self.last.get(id, {}), settings)
         config.save("son", self.last)
@@ -85,8 +90,9 @@ def build_devices() -> list:
     from lgk.devices.mouse import Mouse
     from lgk.devices.ratbag import RatbagBackend
     from lgk.devices.keyboard import Keyboard
-    from lgk.devices.proc import run
-    return [Mouse(RatbagBackend()), Keyboard(run)]
+    from lgk.devices.audio import Audio
+    from lgk.devices.proc import run, spawn_filter
+    return [Mouse(RatbagBackend()), Keyboard(run), Audio(run, spawn_filter)]
 
 
 async def run() -> None:
@@ -101,6 +107,9 @@ async def run() -> None:
         await stop.wait()
     finally:
         watcher.cancel()
+        for dev in daemon.devices.values():
+            if close := getattr(dev, "close", None):
+                await close()
         server.close()
         ipc.socket_path().unlink(missing_ok=True)
 

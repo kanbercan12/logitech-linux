@@ -24,7 +24,7 @@ def test_apply_reaches_device_and_is_remembered(tmp_path, monkeypatch):
     assert d.last["mouse"] == {"report_rate": 500}
 
 
-def test_replugged_device_gets_last_settings(tmp_path, monkeypatch):
+def test_settings_applied_at_start_and_on_replug(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     dev = Fake()
     dev.onboard = False
@@ -39,4 +39,4 @@ def test_replugged_device_gets_last_settings(tmp_path, monkeypatch):
             await d.check_hotplug(seen, settle=0)
 
     asyncio.run(main())
-    assert dev.applied == [{"x": 1}]
+    assert dev.applied == [{"x": 1}, {"x": 1}]
