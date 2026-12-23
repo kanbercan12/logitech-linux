@@ -21,7 +21,7 @@ def run(body):
 def test_once():
     async def body(p):
         start = asyncio.get_running_loop().time()
-        await p.press(macro(delay=30))
+        p.press(macro(delay=30))
         await p.wait()
         assert asyncio.get_running_loop().time() - start >= 0.025
     assert run(body) == [(e.KEY_A, True), (e.KEY_A, False)]
@@ -29,7 +29,7 @@ def test_once():
 
 def test_hold_stops_on_release():
     async def body(p):
-        await p.press(macro("hold"))
+        p.press(macro("hold"))
         await asyncio.sleep(0.05)
         p.release(macro("hold"))
         await p.wait()
@@ -39,11 +39,11 @@ def test_hold_stops_on_release():
 
 def test_toggle():
     async def body(p):
-        await p.press(macro("toggle"))
+        p.press(macro("toggle"))
         p.release(macro("toggle"))
         await asyncio.sleep(0.03)
         assert p.running("m")
-        await p.press(macro("toggle"))
+        p.press(macro("toggle"))
         await p.wait()
         assert not p.running("m")
     run(body)
@@ -51,7 +51,7 @@ def test_toggle():
 
 def test_stop_all_releases_keys():
     async def body(p):
-        await p.press(macro(delay=10_000))
+        p.press(macro(delay=10_000))
         await asyncio.sleep(0.01)
         p.stop_all()
         await p.wait()
@@ -60,7 +60,7 @@ def test_stop_all_releases_keys():
 
 def test_zero_delay_hold_yields():
     async def body(p):
-        await p.press(macro("toggle"))
+        p.press(macro("toggle"))
         await asyncio.sleep(0.1)
         p.stop_all()
         await p.wait()
@@ -153,9 +153,9 @@ def test_grabbed_keyboard_forwards_unbound_keys(monkeypatch):
         for ev in (key(e.KEY_A, 1), key(e.KEY_F1, 1), key(e.KEY_A, 0)):
             dev.queue.put_nowait(ev)
         await asyncio.sleep(0.01)
-        assert FakeUInput.made[0].written == [(e.KEY_A, 1), (e.KEY_A, 0)]
+        assert FakeUInput.made[-1].written == [(e.KEY_A, 1), (e.KEY_A, 0)]
         m.close()
-        assert not dev.grabbed and FakeUInput.made[0].closed
+        assert not dev.grabbed and FakeUInput.made[-1].closed
     asyncio.run(main())
 
 

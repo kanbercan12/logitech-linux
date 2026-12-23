@@ -1,12 +1,22 @@
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QColorDialog, QPushButton, QSlider
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QAbstractSpinBox, QColorDialog, QComboBox, QPushButton, QSlider
+from PySide6.QtCore import QEvent, QObject, Qt, Signal
 
 
 def text_on(rgb) -> str:
     """Zemin rengine göre okunur yazı rengi (algılanan parlaklık)."""
     r, g, b = rgb
     return "black" if 0.299 * r + 0.587 * g + 0.114 * b > 140 else "white"
+
+
+class WheelGuard(QObject):
+    """Sayfayı kaydırırken tekerlek ayar değiştirmesin; olay üstteki kaydırma alanına geçer."""
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.Wheel and isinstance(obj, (QComboBox, QAbstractSpinBox, QSlider)):
+            event.ignore()
+            return True
+        return False
 
 
 class ColorButton(QPushButton):

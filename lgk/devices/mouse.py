@@ -46,16 +46,20 @@ class Mouse:
     @staticmethod
     def _settings(p: dict) -> dict:
         res = p["resolutions"]
-        return {
+        out = {
             "profile": p["index"],
             "report_rate": p["report_rate"],
             "dpi": [{"value": r["value"], "enabled": not r["disabled"]} for r in res],
-            "active_dpi": next((r["index"] for r in res if r["active"]), 0),
-            "default_dpi": next((r["index"] for r in res if r["default"]), 0),
             "buttons": {str(b["index"]): {"type": b["type"], "value": b["value"]} for b in p["buttons"]},
             "leds": {str(l["index"]): {k: l[k] for k in ("mode", "color", "brightness", "duration")}
                      for l in p["leds"]},
         }
+        # kapalı görünen etkin/varsayılan kademe kaydedilmez, yoksa profil uygulanamaz
+        for key, flag in (("active_dpi", "active"), ("default_dpi", "default")):
+            index = next((r["index"] for r in res if r[flag] and not r["disabled"]), None)
+            if index is not None:
+                out[key] = index
+        return out
 
     async def apply(self, settings: dict) -> None:
         profiles = await self._read()

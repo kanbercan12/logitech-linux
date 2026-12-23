@@ -14,4 +14,6 @@ Bilinmesi gerekenler:
   tuş ayarları (Fare sekmesi) program olmadan da çalışır.
 - Bir fare tuşuna makro atanınca fare sanal bir aygıt üzerinden geçer; KDE'deki
   fareye özel ayarlar (imleç hızı gibi) o sırada uygulanmayabilir.
+- Profil açılınca farenin hafızasındaki ilgili profil yazılır. Fare sekmesinde
+  sonradan yaptığın değişiklikleri profile de kaydet, yoksa geçişte eskisi döner.
 - DTS 7.1 yerine açık bir sanal surround kullanılır. G432'de ışık yoktur.

@@ -64,6 +64,7 @@ class MacroTab(QWidget):
         row = QHBoxLayout()
         self.source = QComboBox()
         self.source.setEditable(True)
+        self.source.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         for text, code in SOURCES:
             self.source.addItem(text, code)
         self.source.setCurrentIndex(-1)

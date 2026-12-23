@@ -45,6 +45,9 @@ class Keyboard:
 
     async def state(self) -> dict:
         out = {"connected": False, "error": None, "caps": {}, "settings": dict(DEFAULT)}
+        if not self.present():
+            self.info = None
+            return out
         try:
             info = await self._info()
         except ValueError as e:

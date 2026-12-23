@@ -12,6 +12,7 @@ from lgk.gui.mouse_tab import MouseTab
 from lgk.gui.profile_tab import ProfileTab
 from lgk.gui import client
 from lgk import ipc
+from lgk.gui.widgets import WheelGuard
 
 PAGES = [("Fare", MouseTab), ("Klavye", KeyboardTab), ("Kulaklık", AudioTab), ("Makrolar", MacroTab), ("Profiller", ProfileTab)]
 
@@ -57,6 +58,8 @@ class Window(QMainWindow):
 
 def main() -> int:
     app = QApplication(sys.argv)
+    guard = WheelGuard(app)
+    app.installEventFilter(guard)
     app.setApplicationName("Logitech Kontrol")
     app.setDesktopFileName("logitech-kontrol")
     app.setQuitOnLastWindowClosed(not QSystemTrayIcon.isSystemTrayAvailable())

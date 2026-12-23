@@ -165,7 +165,11 @@ class Audio:
         if s["denoise"] and source:
             wanted["denoise"] = filter_config(s, "denoise", source)
 
-        changed = [k for k in NODE if self.active.get(k, (None,))[0] != wanted.get(k)]
+        def running(kind):
+            entry = self.active.get(kind)
+            return entry is None or getattr(entry[1], "alive", lambda: True)()
+
+        changed = [k for k in NODE if self.active.get(k, (None,))[0] != wanted.get(k) or not running(k)]
         if not changed:
             return
         for direction, kinds in (("sink", ("eq", "surround")), ("source", ("denoise",))):
@@ -178,8 +182,13 @@ class Audio:
                 self.active.pop(kind)[1]()
         for kind, text in wanted.items():
             if kind in changed:
-                self.active[kind] = (text, await self.spawn(kind, text))
-                await self._wait_node(NODE[kind])
+                stop = await self.spawn(kind, text)
+                try:
+                    await self._wait_node(NODE[kind])
+                except ValueError:
+                    stop()
+                    raise
+                self.active[kind] = (text, stop)
         first_sink = "surround" if "surround" in wanted else "eq" if "eq" in wanted else None
         for direction, first, real in (("sink", first_sink, sink),
                                        ("source", "denoise" if "denoise" in wanted else None, source)):

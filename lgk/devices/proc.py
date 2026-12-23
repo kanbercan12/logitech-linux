@@ -26,4 +26,5 @@ async def spawn_filter(name: str, config_text: str):
     def stop():
         if p.returncode is None:
             p.terminate()
+    stop.alive = lambda: p.returncode is None
     return stop

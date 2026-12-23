@@ -18,13 +18,30 @@ def merge(old: dict, new: dict) -> dict:
     return out
 
 
+def _dicts(data: dict, *keys: str) -> bool:
+    return all(isinstance(data.get(k), dict) for k in keys)
+
+
+def _valid_profiles(data: dict) -> bool:
+    return (_dicts(data, "profiles") and isinstance(data.get("current"), str)
+            and isinstance(data.get("default"), str)
+            and all(isinstance(p, dict) and isinstance(p.get("name"), str) and isinstance(p.get("apps"), list)
+                    and _dicts(p, "devices", "bindings") for p in data["profiles"].values()))
+
+
+# panel/masaüstü/arama penceresi profil değiştirmesin
+SHELL = {"plasmashell", "org.kde.plasmashell", "krunner", "org.kde.krunner", "kwin_wayland"}
+
+
 class Daemon:
     def __init__(self, devices: list, inputs=None):
         self.inputs = inputs
-        self.macros = config.load("makro", {"macros": {}, "bindings": {}})
+        self.macros = config.load("makro", {"macros": {}, "bindings": {}},
+                                  lambda d: _dicts(d, "macros", "bindings"))
         self.devices = {d.id: d for d in devices}
-        self.last = config.load("son", {})
-        self.profiles = config.load("profiller", {"profiles": {}, "current": "", "default": ""})
+        self.last = config.load("son", {}, lambda d: all(isinstance(v, dict) for v in d.values()))
+        self.profiles = config.load("profiller", {"profiles": {}, "current": "", "default": ""}, _valid_profiles)
+        self.debounce = 1.0
         self.seen: list[str] = []  # görülen uygulama adları (arayüzde seçim için)
         self.switching = asyncio.Lock()
         self.wanted = ""
@@ -64,12 +81,16 @@ class Daemon:
     def resolve(self, bindings: dict) -> dict:
         out = {}
         for code, b in bindings.items():
-            if b["type"] == "key":
-                out[int(code)] = {"remap": b["code"]}
-            elif b["type"] == "none":
-                out[int(code)] = {"none": True}
-            elif b["name"] in self.macros["macros"]:
-                out[int(code)] = self.macros["macros"][b["name"]]
+            try:  # elle düzenlenmiş dosyadaki geçersiz atama (ör. sol tık) atlanır
+                macro.check_binding(int(code), b, self.macros["macros"])
+                if b["type"] == "key":
+                    out[int(code)] = {"remap": b["code"]}
+                elif b["type"] == "none":
+                    out[int(code)] = {"none": True}
+                else:
+                    out[int(code)] = macro.validate(self.macros["macros"][b["name"]])
+            except Exception as e:
+                log.warning("atama atlandı (%s): %s", code, e)
         return out
 
     def load_bindings(self) -> None:
@@ -125,7 +146,7 @@ class Daemon:
         return errors
 
     async def window_activated(self, app_class: str) -> None:
-        if not app_class or app_class in autoswitch.OWN:
+        if not app_class or app_class in autoswitch.OWN | SHELL:
             return
         if app_class not in self.seen:
             self.seen = [app_class, *self.seen][:30]
@@ -133,6 +154,7 @@ class Daemon:
         if not any(p["apps"] for p in profiles):
             return
         self.wanted = choose = autoswitch.choose(profiles, app_class, self.profiles["default"])
+        await asyncio.sleep(self.debounce)  # hızlı pencere geçişlerinde yalnız sonuncusu
         async with self.switching:
             # beklerken başka pencereye geçildiyse eskisini uygulama
             if choose and choose == self.wanted and choose != self.profiles["current"]:
@@ -207,9 +229,12 @@ class Daemon:
     async def watch(self) -> None:
         seen = {}
         while True:
-            await self.check_hotplug(seen)
-            if self.inputs:
-                self.inputs.sync()
+            try:
+                await self.check_hotplug(seen)
+                if self.inputs:
+                    self.inputs.sync()
+            except Exception:
+                log.exception("aygıt izleme hatası")
             await asyncio.sleep(3)
 
     async def apply(self, id: str, settings: dict) -> None:
@@ -238,7 +263,10 @@ async def run() -> None:
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop.set)
     server = await ipc.serve(ipc.socket_path(), daemon.handle)
-    daemon.load_bindings()
+    try:
+        daemon.load_bindings()
+    except Exception:
+        log.exception("tuş atamaları yüklenemedi")
     try:
         bus = await autoswitch.serve(daemon.window_activated)
     except Exception as e:  # oturum veri yolu yoksa otomatik geçiş olmadan çalış

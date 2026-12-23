@@ -10,12 +10,12 @@ def directory() -> Path:
     return Path(base) / "logitech-kontrol"
 
 
-def load(name: str, default: dict) -> dict:
+def load(name: str, default: dict, valid=None) -> dict:
     path = directory() / f"{name}.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(data, dict):
-            raise ValueError("sözlük değil")
+        if not isinstance(data, dict) or (valid and not valid(data)):
+            raise ValueError("beklenen yapıda değil")
         return data
     except FileNotFoundError:
         pass

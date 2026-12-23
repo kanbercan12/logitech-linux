@@ -30,6 +30,7 @@ class ActionBox(QComboBox):
             self.addItem(label, (kind, value))
         self.addItem(CUSTOM, None)
         self.select(mapping["type"], mapping["value"])
+        self.last = self.currentIndex()
         self.activated.connect(self.chosen)
 
     def select(self, kind, value):
@@ -45,15 +46,17 @@ class ActionBox(QComboBox):
 
     def chosen(self, _):
         if self.currentData() is not None:
+            self.last = self.currentIndex()
             return
         text, ok = QInputDialog.getText(self, "Tuş kombinasyonu", "Örnek: ctrl+c, alt+tab, f5")
         if ok:
             try:
                 self.select("macro", keys.combo_macro(text))
+                self.last = self.currentIndex()
                 return
             except ValueError as e:
                 QMessageBox.warning(self, "Logitech Kontrol", str(e))
-        self.setCurrentIndex(0)
+        self.setCurrentIndex(self.last)  # vazgeçildi: önceki atama kalsın
 
     def mapping(self):
         kind, value = self.currentData()
@@ -110,7 +113,7 @@ class MouseTab(QWidget):
             row.addWidget(value)
             for group, key, text in ((self.active, "active_dpi", "Şu an"), (self.default, "default_dpi", "Varsayılan")):
                 radio = QRadioButton(text)
-                radio.setChecked(s[key] == i)
+                radio.setChecked(s.get(key) == i)
                 group.addButton(radio, i)
                 row.addWidget(radio)
             row.addStretch()
@@ -172,7 +175,7 @@ class MouseTab(QWidget):
                          "duration": d.value()} for k, (m, c, b, d) in self.leds.items()},
         }
         for key, group in (("active_dpi", self.active), ("default_dpi", self.default)):
-            if group.checkedId() >= 0 and group.checkedId() != self.state["settings"][key]:
+            if group.checkedId() >= 0 and group.checkedId() != self.state["settings"].get(key):
                 out[key] = group.checkedId()
         return out
 
