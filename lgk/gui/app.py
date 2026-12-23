@@ -5,9 +5,10 @@ from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QListWidget, QMainWindow,
                                QMenu, QScrollArea, QStackedWidget, QSystemTrayIcon, QWidget)
 
+from lgk.gui.keyboard_tab import KeyboardTab
 from lgk.gui.mouse_tab import MouseTab
 
-PAGES = [("Fare", MouseTab)]
+PAGES = [("Fare", MouseTab), ("Klavye", KeyboardTab)]
 
 
 class Window(QMainWindow):

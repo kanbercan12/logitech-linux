@@ -12,7 +12,9 @@ def merge(old: dict, new: dict) -> dict:
     """Kısmi ayarı öncekinin üstüne işler (iç sözlükler birleşir)."""
     out = dict(old)
     for k, v in new.items():
-        out[k] = merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+        # "keys" (tuş tuş renkler) bütün olarak değişir, yoksa boya silinemez
+        deep = k != "keys" and isinstance(v, dict) and isinstance(out.get(k), dict)
+        out[k] = merge(out[k], v) if deep else v
     return out
 
 
@@ -43,7 +45,10 @@ class Daemon:
     async def cmd_state(self, args):
         dev = self.device(args["id"])
         async with self.locks[dev.id]:
-            return await dev.state()
+            state = await dev.state()
+        if not getattr(dev, "onboard", False):  # cihazdan okunamayan ayarlar
+            state["settings"] = merge(state["settings"], self.last.get(dev.id, {}))
+        return state
 
     async def cmd_apply(self, args):
         await self.apply(args["id"], args["settings"])
@@ -69,6 +74,8 @@ class Daemon:
     async def apply(self, id: str, settings: dict) -> None:
         dev = self.device(id)
         async with self.locks[id]:
+            if not getattr(dev, "onboard", False):
+                settings = merge(self.last.get(id, {}), settings)
             await dev.apply(settings)
         self.last[id] = merge(self.last.get(id, {}), settings)
         config.save("son", self.last)
@@ -77,7 +84,9 @@ class Daemon:
 def build_devices() -> list:
     from lgk.devices.mouse import Mouse
     from lgk.devices.ratbag import RatbagBackend
-    return [Mouse(RatbagBackend())]
+    from lgk.devices.keyboard import Keyboard
+    from lgk.devices.proc import run
+    return [Mouse(RatbagBackend()), Keyboard(run)]
 
 
 async def run() -> None:
