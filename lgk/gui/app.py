@@ -7,9 +7,10 @@ from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QListWidget, Q
 
 from lgk.gui.audio_tab import AudioTab
 from lgk.gui.keyboard_tab import KeyboardTab
+from lgk.gui.macro_tab import MacroTab
 from lgk.gui.mouse_tab import MouseTab
 
-PAGES = [("Fare", MouseTab), ("Klavye", KeyboardTab), ("Kulaklık", AudioTab)]
+PAGES = [("Fare", MouseTab), ("Klavye", KeyboardTab), ("Kulaklık", AudioTab), ("Makrolar", MacroTab)]
 
 
 class Window(QMainWindow):

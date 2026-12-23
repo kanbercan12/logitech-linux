@@ -3,7 +3,7 @@ import asyncio
 import logging
 import signal
 
-from lgk import config, ipc
+from lgk import config, ipc, macro
 
 log = logging.getLogger("lgk")
 
@@ -19,7 +19,9 @@ def merge(old: dict, new: dict) -> dict:
 
 
 class Daemon:
-    def __init__(self, devices: list):
+    def __init__(self, devices: list, inputs=None):
+        self.inputs = inputs
+        self.macros = config.load("makro", {"macros": {}, "bindings": {}})
         self.devices = {d.id: d for d in devices}
         self.last = config.load("son", {})
         self.locks = {d.id: asyncio.Lock() for d in devices}
@@ -27,6 +29,12 @@ class Daemon:
             "devices.list": self.cmd_list,
             "device.state": self.cmd_state,
             "device.apply": self.cmd_apply,
+            "macro.list": self.cmd_macro_list,
+            "macro.save": self.cmd_macro_save,
+            "macro.delete": self.cmd_macro_delete,
+            "macro.bind": self.cmd_macro_bind,
+            "macro.record_start": self.cmd_record_start,
+            "macro.record_stop": self.cmd_record_stop,
         }
 
     async def handle(self, cmd: str, args: dict):
@@ -43,6 +51,51 @@ class Daemon:
         """Saklanan ayarlar; sistemden canlı okunanlar hariç."""
         live = getattr(dev, "live", ())
         return {k: v for k, v in self.last.get(dev.id, {}).items() if k not in live}
+
+    def resolve(self, bindings: dict) -> dict:
+        out = {}
+        for code, b in bindings.items():
+            if b["type"] == "key":
+                out[int(code)] = {"remap": b["code"]}
+            elif b["type"] == "none":
+                out[int(code)] = {"none": True}
+            elif b["name"] in self.macros["macros"]:
+                out[int(code)] = self.macros["macros"][b["name"]]
+        return out
+
+    def load_bindings(self) -> None:
+        if self.inputs:
+            self.inputs.set_bindings(self.resolve(self.macros["bindings"]))
+
+    def save_macros(self) -> None:
+        config.save("makro", self.macros)
+        self.load_bindings()
+
+    async def cmd_macro_list(self, args):
+        return self.macros
+
+    async def cmd_macro_save(self, args):
+        m = macro.validate(args["macro"])
+        self.macros["macros"][m["name"]] = m
+        self.save_macros()
+
+    async def cmd_macro_delete(self, args):
+        self.macros["macros"].pop(args["name"], None)
+        self.macros["bindings"] = {c: b for c, b in self.macros["bindings"].items()
+                                   if b.get("name") != args["name"]}
+        self.save_macros()
+
+    async def cmd_macro_bind(self, args):
+        for code, b in args["bindings"].items():
+            macro.check_binding(int(code), b, self.macros["macros"])
+        self.macros["bindings"] = args["bindings"]
+        self.save_macros()
+
+    async def cmd_record_start(self, args):
+        self.inputs.record_start()
+
+    async def cmd_record_stop(self, args):
+        return self.inputs.record_stop()
 
     async def cmd_list(self, args):
         return list(self.devices)
@@ -74,6 +127,8 @@ class Daemon:
         seen = {}
         while True:
             await self.check_hotplug(seen)
+            if self.inputs:
+                self.inputs.sync()
             await asyncio.sleep(3)
 
     async def apply(self, id: str, settings: dict) -> None:
@@ -96,17 +151,19 @@ def build_devices() -> list:
 
 
 async def run() -> None:
-    daemon = Daemon(build_devices())
+    daemon = Daemon(build_devices(), macro.InputManager())
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop.set)
     server = await ipc.serve(ipc.socket_path(), daemon.handle)
+    daemon.load_bindings()
     watcher = asyncio.create_task(daemon.watch())
     try:
         await stop.wait()
     finally:
         watcher.cancel()
+        daemon.inputs.close()
         for dev in daemon.devices.values():
             if close := getattr(dev, "close", None):
                 await close()
