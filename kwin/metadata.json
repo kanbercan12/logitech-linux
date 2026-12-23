@@ -1,0 +1,6 @@
+{
+  "KPackageStructure": "KWin/Script",
+  "KPlugin": { "Id": "logitech-kontrol", "Name": "Logitech Kontrol profil geçişi", "Version": "1.0" },
+  "X-Plasma-API": "javascript",
+  "X-Plasma-MainScript": "code/main.js"
+}

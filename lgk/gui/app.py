@@ -9,8 +9,11 @@ from lgk.gui.audio_tab import AudioTab
 from lgk.gui.keyboard_tab import KeyboardTab
 from lgk.gui.macro_tab import MacroTab
 from lgk.gui.mouse_tab import MouseTab
+from lgk.gui.profile_tab import ProfileTab
+from lgk.gui import client
+from lgk import ipc
 
-PAGES = [("Fare", MouseTab), ("Klavye", KeyboardTab), ("Kulaklık", AudioTab), ("Makrolar", MacroTab)]
+PAGES = [("Fare", MouseTab), ("Klavye", KeyboardTab), ("Kulaklık", AudioTab), ("Makrolar", MacroTab), ("Profiller", ProfileTab)]
 
 
 class Window(QMainWindow):
@@ -64,6 +67,23 @@ def main() -> int:
         action = QAction(text, menu)
         action.triggered.connect(slot)
         menu.addAction(action)
+    profiles = menu.addMenu("Profil")
+
+    def fill():
+        profiles.clear()
+        try:
+            data = ipc.request(ipc.socket_path(), "profile.list", timeout=2)
+        except ipc.IpcError as e:
+            profiles.addAction(str(e)).setEnabled(False)
+            return
+        for name in sorted(data["profiles"]):
+            action = profiles.addAction(name)
+            action.setCheckable(True)
+            action.setChecked(name == data["current"])
+            action.triggered.connect(lambda _, n=name: client.call("profile.activate", {"name": n}))
+
+    menu.aboutToShow.connect(fill)
+    fill()
     tray.setContextMenu(menu)
     tray.activated.connect(lambda reason: reason == QSystemTrayIcon.ActivationReason.Trigger and window.open())
     tray.show()

@@ -3,7 +3,7 @@ import asyncio
 import logging
 import signal
 
-from lgk import config, ipc, macro
+from lgk import autoswitch, config, ipc, macro
 
 log = logging.getLogger("lgk")
 
@@ -24,11 +24,20 @@ class Daemon:
         self.macros = config.load("makro", {"macros": {}, "bindings": {}})
         self.devices = {d.id: d for d in devices}
         self.last = config.load("son", {})
+        self.profiles = config.load("profiller", {"profiles": {}, "current": "", "default": ""})
+        self.seen: list[str] = []  # görülen uygulama adları (arayüzde seçim için)
+        self.switching = asyncio.Lock()
+        self.wanted = ""
         self.locks = {d.id: asyncio.Lock() for d in devices}
         self.commands = {
             "devices.list": self.cmd_list,
             "device.state": self.cmd_state,
             "device.apply": self.cmd_apply,
+            "profile.list": self.cmd_profile_list,
+            "profile.save": self.cmd_profile_save,
+            "profile.delete": self.cmd_profile_delete,
+            "profile.activate": self.cmd_profile_activate,
+            "profile.current": self.cmd_profile_current,
             "macro.list": self.cmd_macro_list,
             "macro.save": self.cmd_macro_save,
             "macro.delete": self.cmd_macro_delete,
@@ -97,6 +106,78 @@ class Daemon:
     async def cmd_record_stop(self, args):
         return self.inputs.record_stop()
 
+    async def activate(self, name: str) -> list[str]:
+        """Profili uygular; uygulanamayan cihazlar hata listesi olarak döner."""
+        profile = self.profiles["profiles"].get(name)
+        if not profile:
+            raise ValueError("Böyle bir profil yok")
+        errors = []
+        for id, settings in profile["devices"].items():
+            if id in self.devices:
+                try:
+                    await self.apply(id, settings)
+                except Exception as e:
+                    errors.append(str(e))
+        self.macros["bindings"] = profile["bindings"]
+        self.save_macros()
+        self.profiles["current"] = name
+        config.save("profiller", self.profiles)
+        return errors
+
+    async def window_activated(self, app_class: str) -> None:
+        if not app_class or app_class in autoswitch.OWN:
+            return
+        if app_class not in self.seen:
+            self.seen = [app_class, *self.seen][:30]
+        profiles = list(self.profiles["profiles"].values())
+        if not any(p["apps"] for p in profiles):
+            return
+        self.wanted = choose = autoswitch.choose(profiles, app_class, self.profiles["default"])
+        async with self.switching:
+            # beklerken başka pencereye geçildiyse eskisini uygulama
+            if choose and choose == self.wanted and choose != self.profiles["current"]:
+                for error in await self.activate(choose):
+                    log.warning("%s: %s", choose, error)
+
+    async def cmd_profile_list(self, args):
+        return {**self.profiles, "seen": self.seen}
+
+    async def cmd_profile_current(self, args):
+        return self.profiles["current"]
+
+    async def cmd_profile_activate(self, args):
+        async with self.switching:
+            return await self.activate(args["name"])
+
+    async def cmd_profile_save(self, args):
+        name = args["name"].strip()
+        if not name:
+            raise ValueError("Profile bir ad verin")
+        devices = {}
+        for id, dev in self.devices.items():
+            if getattr(dev, "onboard", False):
+                state = await self.cmd_state({"id": id})
+                if state["connected"]:
+                    devices[id] = state["settings"]
+            elif self.stored(dev):
+                devices[id] = self.stored(dev)
+        self.profiles["profiles"][name] = {
+            "name": name, "apps": [a.strip() for a in args.get("apps", []) if a.strip()],
+            "devices": devices, "bindings": dict(self.macros["bindings"])}
+        if args.get("default"):
+            self.profiles["default"] = name
+        elif self.profiles["default"] == name:
+            self.profiles["default"] = ""
+        self.profiles["current"] = name
+        config.save("profiller", self.profiles)
+
+    async def cmd_profile_delete(self, args):
+        self.profiles["profiles"].pop(args["name"], None)
+        for key in ("current", "default"):
+            if self.profiles[key] == args["name"]:
+                self.profiles[key] = ""
+        config.save("profiller", self.profiles)
+
     async def cmd_list(self, args):
         return list(self.devices)
 
@@ -158,12 +239,19 @@ async def run() -> None:
         loop.add_signal_handler(sig, stop.set)
     server = await ipc.serve(ipc.socket_path(), daemon.handle)
     daemon.load_bindings()
+    try:
+        bus = await autoswitch.serve(daemon.window_activated)
+    except Exception as e:  # oturum veri yolu yoksa otomatik geçiş olmadan çalış
+        bus = None
+        log.warning("otomatik profil geçişi kapalı: %s", e)
     watcher = asyncio.create_task(daemon.watch())
     try:
         await stop.wait()
     finally:
         watcher.cancel()
         daemon.inputs.close()
+        if bus:
+            bus.disconnect()
         for dev in daemon.devices.values():
             if close := getattr(dev, "close", None):
                 await close()

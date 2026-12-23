@@ -3,6 +3,12 @@ from PySide6.QtWidgets import QColorDialog, QPushButton, QSlider
 from PySide6.QtCore import Qt, Signal
 
 
+def text_on(rgb) -> str:
+    """Zemin rengine göre okunur yazı rengi (algılanan parlaklık)."""
+    r, g, b = rgb
+    return "black" if 0.299 * r + 0.587 * g + 0.114 * b > 140 else "white"
+
+
 class ColorButton(QPushButton):
     changed = Signal(list)
 
@@ -14,7 +20,7 @@ class ColorButton(QPushButton):
     def set(self, rgb):
         self.rgb = list(rgb)
         color = QColor(*self.rgb)
-        text = "black" if color.lightness() > 128 else "white"
+        text = text_on(self.rgb)
         self.setText(color.name())
         self.setStyleSheet(f"background:{color.name()};color:{text};padding:4px 12px")
 

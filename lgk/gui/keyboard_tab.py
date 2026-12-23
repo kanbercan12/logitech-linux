@@ -3,7 +3,7 @@ from PySide6.QtWidgets import (QComboBox, QFormLayout, QGroupBox, QHBoxLayout, Q
                                QPushButton, QVBoxLayout, QWidget)
 
 from lgk.gui import client
-from lgk.gui.widgets import ColorButton, clear, slider
+from lgk.gui.widgets import ColorButton, clear, slider, text_on
 
 MODES = {"Direct": "Tuş tuş boyama", "Off": "Kapalı", "Static": "Sabit renk", "Breathing": "Nefes",
          "Spectrum Cycle": "Renk döngüsü", "Color Wave": "Renk dalgası", "Ripple": "Dalgalanma"}
@@ -90,8 +90,8 @@ class KeyboardTab(QWidget):
         self.layout_.addStretch()
 
     def paint_one(self, led):
-        color = QColor(*self.painted.get(led, self.color.rgb))
-        text = "black" if color.lightness() > 128 else "white"
+        rgb = self.painted.get(led, self.color.rgb)
+        color, text = QColor(*rgb), text_on(rgb)
         self.keys[led].setStyleSheet(f"background:{color.name()};color:{text};padding:6px 2px")
 
     def paint_all(self):
