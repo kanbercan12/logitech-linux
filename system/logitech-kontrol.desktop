@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Logitech Kontrol
+Comment=Logitech fare, klavye ve kulaklık ayarları
+Exec=env PYTHONPATH=@ROOT@ /usr/bin/python -m lgk.gui.app @ARGS@
+Icon=input-gaming
+Categories=Settings;HardwareSettings;
+Terminal=false
