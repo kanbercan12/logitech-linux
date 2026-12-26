@@ -2,6 +2,8 @@
 import json
 import logging
 
+from lgk import config
+
 from lgk.devices.audio import Audio
 from lgk.devices.discover import headsets, scan_inputs
 from lgk.devices.keyboard import Keyboard
@@ -21,7 +23,8 @@ class Registry:
             backend = self.mouse_backend(found.product) if self.mouse_backend else None
             return Mouse(backend, id=id, product=found.product, name=found.name)
         if found.kind == "keyboard":
-            return Keyboard(self.run, id=id, product=found.product, name=found.name)
+            return Keyboard(self.run, id=id, product=found.product, name=found.name,
+                            config=config.directory() / "openrgb")
         # G432'nin süzgeç adları eskisi gibi kalır; diğerleri çakışmasın diye model eki alır
         suffix = "" if found.product == "0a9c" else f"_{found.product}"
         return Audio(self.run, self.spawn, id=id, product=found.product, name=found.name, suffix=suffix)

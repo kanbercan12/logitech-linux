@@ -1,4 +1,5 @@
 import asyncio
+import json
 from pathlib import Path
 import pytest
 from lgk.devices.keyboard import Keyboard, parse_list
@@ -47,3 +48,22 @@ def test_openrgb_missing():
         raise OSError("yok")
     state = asyncio.run(Keyboard(run).state())
     assert state["error"]
+
+
+def test_openrgb_only_scans_logitech(tmp_path):
+    conf, calls = tmp_path / "openrgb", []
+
+    async def run(args):
+        calls.append(args)
+        file = conf / "OpenRGB.json"
+        if not file.exists():  # openrgb ilk çalışmada bütün algılayıcıları açık yazar
+            conf.mkdir(exist_ok=True)
+            file.write_text(json.dumps({"Server": 1, "Detectors": {"detectors": {
+                "Corsair DRAM": True, "Logitech G512": True}}}))
+        return LISTING if "-ld" in args else ""
+
+    asyncio.run(Keyboard(run, config=conf).apply(BASE))
+    data = json.loads((conf / "OpenRGB.json").read_text())
+    assert data["Detectors"]["detectors"] == {"Corsair DRAM": False, "Logitech G512": True}
+    assert data["Server"] == 1
+    assert all(a[a.index("--config") + 1] == str(conf) for a in calls)
