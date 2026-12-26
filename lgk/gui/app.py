@@ -1,8 +1,9 @@
 """Ana pencere: solda cihazlar ve bölümler, sağda sekmeler; tepsi simgesi."""
 import sys
 
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QAction, QIcon
-from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QListWidget, QMainWindow,
+from PySide6.QtWidgets import (QApplication, QHBoxLayout, QListWidget, QMainWindow,
                                QMenu, QScrollArea, QStackedWidget, QSystemTrayIcon, QWidget)
 
 from lgk.gui.audio_tab import AudioTab
@@ -14,7 +15,8 @@ from lgk.gui import client
 from lgk import ipc
 from lgk.gui.widgets import WheelGuard
 
-PAGES = [("Fare", MouseTab), ("Klavye", KeyboardTab), ("Kulaklık", AudioTab), ("Makrolar", MacroTab), ("Profiller", ProfileTab)]
+DEVICE_PAGES = {"mouse": ("Fare", MouseTab), "keyboard": ("Klavye", KeyboardTab), "audio": ("Kulaklık", AudioTab)}
+PAGES = [("Makrolar", MacroTab), ("Profiller", ProfileTab)]
 
 
 class Window(QMainWindow):
@@ -25,29 +27,68 @@ class Window(QMainWindow):
         root = QWidget()
         layout = QHBoxLayout(root)
         self.menu = QListWidget()
-        self.menu.setFixedWidth(170)
+        self.menu.setFixedWidth(230)
         self.stack = QStackedWidget()
         layout.addWidget(self.menu)
         layout.addWidget(self.stack, 1)
         self.setCentralWidget(root)
-        self.pages = []
-        for title, cls in PAGES:
-            page = cls()
-            self.pages.append(page)
-            area = QScrollArea()
-            area.setWidgetResizable(True)
-            area.setWidget(page)
-            self.menu.addItem(title)
-            self.stack.addWidget(area)
-        if not PAGES:
-            self.stack.addWidget(QLabel("Henüz bölüm yok"))
+        self.pages = {}  # anahtar -> (sayfa, kaydırma alanı)
+        self.devices = None
+        self.first = True  # henüz hiç cihaz görülmedi
         self.menu.currentRowChanged.connect(self.show_page)
-        self.menu.setCurrentRow(0)
+        self.build([])
+        self.timer = QTimer(self)  # takılan/çıkan cihazlar listeye yansısın
+        self.timer.timeout.connect(self.scan)
+        self.timer.start(3000)
+        self.scan()
+
+    def scan(self):
+        client.call("devices.list", ok=self.build, fail=lambda _: None)
+
+    def build(self, devices):
+        if devices == self.devices:
+            return
+        self.devices = devices
+        item = self.menu.currentItem()
+        selected = item.data(Qt.ItemDataRole.UserRole) if item else None
+        entries = []
+        for d in devices:
+            title, cls = DEVICE_PAGES[d["kind"]]
+            entries.append((d["id"], f"{title}\n{d['name'].removeprefix('Logitech ')}",
+                            lambda c=cls, i=d["id"]: c(i)))
+        entries += [(title, title, cls) for title, cls in PAGES]
+        self.menu.blockSignals(True)
+        self.menu.clear()
+        for key, text, make in entries:
+            if key not in self.pages:
+                page = make()
+                area = QScrollArea()
+                area.setWidgetResizable(True)
+                area.setWidget(page)
+                self.stack.addWidget(area)
+                self.pages[key] = (page, area)
+            self.menu.addItem(text)
+            row = self.menu.item(self.menu.count() - 1)
+            row.setData(Qt.ItemDataRole.UserRole, key)
+            row.setToolTip(text)
+        keys = [key for key, _, _ in entries]
+        # ilk cihaz listesi gelince seçim ilk cihaza geçsin
+        if selected in keys and not (selected == PAGES[0][0] and self.first and devices):
+            self.menu.setCurrentRow(keys.index(selected))
+            self.menu.blockSignals(False)
+        else:
+            self.menu.setCurrentRow(-1)
+            self.menu.blockSignals(False)
+            self.menu.setCurrentRow(0)
+        self.first = self.first and not devices
 
     def show_page(self, row: int):
-        self.stack.setCurrentIndex(row)
-        if 0 <= row < len(self.pages):
-            self.pages[row].refresh()
+        item = self.menu.item(row)
+        if not item:
+            return
+        page, area = self.pages[item.data(Qt.ItemDataRole.UserRole)]
+        self.stack.setCurrentWidget(area)
+        page.refresh()
 
     def open(self):
         self.show()

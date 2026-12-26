@@ -1,9 +1,7 @@
-"""G432: ses seviyesi wpctl ile; ekolayzer, sanal 7.1 ve gürültü engelleme PipeWire filtre süreçleriyle."""
+"""Kulaklık: ses seviyesi wpctl ile; ekolayzer, sanal 7.1 ve gürültü engelleme PipeWire filtre süreçleriyle."""
 import asyncio
 import json
 import re
-
-from lgk.devices import usb
 
 FREQS = [31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
 SOFA = "/usr/share/libmysofa/default.sofa"
@@ -15,11 +13,11 @@ SPEAKERS = [("FL", 30), ("FR", 330), ("FC", 0), ("LFE", None), ("RL", 150), ("RR
             ("SL", 90), ("SR", 270)]
 
 
-def find_nodes(dump: list) -> tuple[str | None, str | None]:
+def find_nodes(dump: list, product: str = "0a9c") -> tuple[str | None, str | None]:
     props = [(o, (o.get("info") or {}).get("props") or {}) for o in dump]
     devices = {o["id"] for o, p in props
                if str(p.get("device.vendor.id", "")).endswith("046d")
-               and str(p.get("device.product.id", "")).endswith("0a9c")}
+               and str(p.get("device.product.id", "")).endswith(product)}
     found = {p.get("media.class"): p.get("node.name") for o, p in props if p.get("device.id") in devices}
     return found.get("Audio/Sink"), found.get("Audio/Source")
 
@@ -49,9 +47,11 @@ def _surround_graph():
     return {"nodes": nodes, "links": links, "inputs": inputs, "outputs": ["mixL:Out", "mixR:Out"]}
 
 
-def filter_config(settings: dict, kind: str, target: str) -> str:
+def filter_config(settings: dict, kind: str, target: str, name: str | None = None) -> str:
     """`pipewire -c` için tam yapılandırma (JSON, SPA-JSON'un alt kümesidir)."""
-    name = NODE[kind]
+    name = name or NODE[kind]
+    # ikinci bir kulaklığın süzgeçleri adından ayırt edilsin
+    extra = "" if name == NODE[kind] else f" ({name.rsplit('_', 1)[1]})"
     if kind == "denoise":
         args = {
             "filter.graph": {"nodes": [{"type": "ladspa", "name": "rnnoise", "plugin": "librnnoise_ladspa",
@@ -74,6 +74,7 @@ def filter_config(settings: dict, kind: str, target: str) -> str:
                                "audio.channels": 2, "audio.position": ["FL", "FR"]},
         }
         title = "Logitech Sanal 7.1" if surround else "Logitech Ekolayzer"
+    title += extra
     args |= {"node.description": title, "media.name": title}
     base = [{"name": f"libpipewire-module-{m}"}
             for m in ("protocol-native", "client-node", "adapter")]
@@ -88,17 +89,20 @@ def filter_config(settings: dict, kind: str, target: str) -> str:
 
 
 class Audio:
-    id = "audio"
+    kind = "audio"
     onboard = False
     live = ("volume", "muted", "mic_volume", "mic_muted")  # sistemden okunur, saklanan değer geri yazılmaz
 
-    def __init__(self, run, spawn):
+    def __init__(self, run, spawn, id="audio", product="0a9c", name="Logitech G432", suffix=""):
         self.run, self.spawn = run, spawn
+        self.id, self.product, self.name, self.suffix = id, product, name, suffix
+        self.nodes = {kind: node + suffix for kind, node in NODE.items()}
+        self.online = None  # tarayıcı doldurur
         self.active = {}  # tür -> (imza, durdurma işlevi)
         self.previous = {}  # "sink"/"source" -> filtreden önceki varsayılan
 
     def present(self) -> bool:
-        return usb.present("046d", "0a9c")
+        return self.online is not False
 
     async def _dump(self) -> list:
         try:
@@ -115,7 +119,7 @@ class Audio:
         out = {"connected": False, "error": None, "caps": {"freqs": FREQS}, "settings": dict(DEFAULT)}
         try:
             dump = await self._dump()
-            sink, source = find_nodes(dump)
+            sink, source = find_nodes(dump, self.product)
             if not sink:
                 return out
             out["connected"] = True
@@ -139,7 +143,7 @@ class Audio:
         if len(s["eq"]) != 10 or any(not -12 <= g <= 12 for g in s["eq"]):
             raise ValueError("Ekolayzer kazançları -12 ile 12 dB arasında 10 değer olmalı")
         dump = await self._dump()
-        sink, source = find_nodes(dump)
+        sink, source = find_nodes(dump, self.product)
         if not sink:
             raise ValueError("Kulaklık bağlı değil")
         ids = self._ids(dump)
@@ -158,12 +162,12 @@ class Audio:
         # zincir: uygulamalar -> 7.1 -> ekolayzer -> kulaklık
         wanted, target = {}, sink
         if s["eq_on"]:
-            wanted["eq"] = filter_config(s, "eq", target)
-            target = NODE["eq"]
+            wanted["eq"] = filter_config(s, "eq", target, self.nodes["eq"])
+            target = self.nodes["eq"]
         if s["surround"]:
-            wanted["surround"] = filter_config(s, "surround", target)
+            wanted["surround"] = filter_config(s, "surround", target, self.nodes["surround"])
         if s["denoise"] and source:
-            wanted["denoise"] = filter_config(s, "denoise", source)
+            wanted["denoise"] = filter_config(s, "denoise", source, self.nodes["denoise"])
 
         def running(kind):
             entry = self.active.get(kind)
@@ -182,9 +186,9 @@ class Audio:
                 self.active.pop(kind)[1]()
         for kind, text in wanted.items():
             if kind in changed:
-                stop = await self.spawn(kind, text)
+                stop = await self.spawn(kind + self.suffix, text)
                 try:
-                    await self._wait_node(NODE[kind])
+                    await self._wait_node(self.nodes[kind])
                 except ValueError:
                     stop()
                     raise
@@ -193,7 +197,7 @@ class Audio:
         for direction, first, real in (("sink", first_sink, sink),
                                        ("source", "denoise" if "denoise" in wanted else None, source)):
             if first:
-                await self.run(["pactl", f"set-default-{direction}", NODE[first]])
+                await self.run(["pactl", f"set-default-{direction}", self.nodes[first]])
             elif direction in self.previous:
                 await self.run(["pactl", f"set-default-{direction}", self.previous.pop(direction) or real])
 
@@ -201,12 +205,12 @@ class Audio:
         """Varsayılan aygıt kendiliğinden düz kulaklığa dönmüşse efektlere geri alır."""
         chain = {"sink": ("surround", "eq"), "source": ("denoise",)}
         for index, (direction, kinds) in enumerate(chain.items()):
-            first = next((NODE[k] for k in kinds if k in self.active), None)
+            first = next((self.nodes[k] for k in kinds if k in self.active), None)
             if not first:
                 continue
             current = (await self.run(["pactl", f"get-default-{direction}"])).strip()
             # hoparlör gibi başka bir aygıt kullanıcının seçimidir, ona dokunulmaz
-            if current != first and current == find_nodes(await self._dump())[index]:
+            if current != first and current == find_nodes(await self._dump(), self.product)[index]:
                 await self.run(["pactl", f"set-default-{direction}", first])
 
     async def _wait_node(self, name):

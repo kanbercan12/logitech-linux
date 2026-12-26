@@ -8,8 +8,8 @@ NAME = "org.freedesktop.ratbag1"
 
 
 class RatbagBackend:
-    def __init__(self, model: str = "usb:046d:c08b"):
-        self.model, self.bus = model, None
+    def __init__(self, product: str = "c08b"):
+        self.model, self.bus = f":046d:{product}:", None
 
     async def _object(self, path):
         if self.bus is None or not self.bus.connected:
@@ -25,7 +25,7 @@ class RatbagBackend:
         manager = await self._props("/org/freedesktop/ratbag1", "Manager")
         for path in manager["Devices"]:
             device = await self._props(path, "Device")
-            if device["Model"].startswith(self.model):
+            if self.model in device["Model"] + ":":
                 return path, device
         return None
 

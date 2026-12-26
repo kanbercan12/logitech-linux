@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import signal
+from collections import defaultdict
 
 from lgk import autoswitch, config, ipc, macro
 
@@ -33,19 +34,31 @@ def _valid_profiles(data: dict) -> bool:
 SHELL = {"plasmashell", "org.kde.plasmashell", "krunner", "org.kde.krunner", "kwin_wayland"}
 
 
+# eski sürümün kimlikleri -> model kimlikleri (o sürüm yalnız bu üç cihazı biliyordu)
+LEGACY = {"mouse": "mouse:c08b", "keyboard": "keyboard:c33c", "audio": "audio:0a9c"}
+KINDS = ["mouse", "keyboard", "audio"]
+
+
+def _migrate(devices: dict) -> dict:
+    return {LEGACY.get(k, k): v for k, v in devices.items()}
+
+
 class Daemon:
-    def __init__(self, devices: list, inputs=None):
-        self.inputs = inputs
+    def __init__(self, devices: list, inputs=None, registry=None):
+        self.inputs, self.registry = inputs, registry
         self.macros = config.load("makro", {"macros": {}, "bindings": {}},
                                   lambda d: _dicts(d, "macros", "bindings"))
-        self.devices = {d.id: d for d in devices}
+        self.devices = registry.devices if registry else {d.id: d for d in devices}
         self.last = config.load("son", {}, lambda d: all(isinstance(v, dict) for v in d.values()))
         self.profiles = config.load("profiller", {"profiles": {}, "current": "", "default": ""}, _valid_profiles)
+        self.last = _migrate(self.last)
+        for p in self.profiles["profiles"].values():
+            p["devices"] = _migrate(p["devices"])
         self.debounce = 1.0
         self.seen: list[str] = []  # görülen uygulama adları (arayüzde seçim için)
         self.switching = asyncio.Lock()
         self.wanted = ""
-        self.locks = {d.id: asyncio.Lock() for d in devices}
+        self.locks = defaultdict(asyncio.Lock)
         self.commands = {
             "devices.list": self.cmd_list,
             "device.state": self.cmd_state,
@@ -201,7 +214,9 @@ class Daemon:
         config.save("profiller", self.profiles)
 
     async def cmd_list(self, args):
-        return list(self.devices)
+        """Takılı cihazlar; fare, klavye, kulaklık sırasıyla."""
+        here = [{"id": d.id, "kind": d.kind, "name": d.name} for d in self.devices.values() if d.present()]
+        return sorted(here, key=lambda d: (KINDS.index(d["kind"]), d["name"]))
 
     async def cmd_state(self, args):
         dev = self.device(args["id"])
@@ -216,7 +231,7 @@ class Daemon:
 
     async def check_hotplug(self, seen: dict, settle: float = 2.0) -> None:
         """Açılışta ve takılınca, ayarı kendinde saklamayan cihaza son ayarları uygular."""
-        for id, dev in self.devices.items():
+        for id, dev in list(self.devices.items()):
             now = dev.present()
             before, seen[id] = seen.get(id), now
             if now and before is not True and not dev.onboard and self.stored(dev):
@@ -236,6 +251,8 @@ class Daemon:
         seen = {}
         while True:
             try:
+                if self.registry:
+                    await self.registry.refresh()
                 await self.check_hotplug(seen)
                 if self.inputs:
                     self.inputs.sync()
@@ -253,17 +270,17 @@ class Daemon:
         config.save("son", self.last)
 
 
-def build_devices() -> list:
-    from lgk.devices.mouse import Mouse
+def build_registry():
     from lgk.devices.ratbag import RatbagBackend
-    from lgk.devices.keyboard import Keyboard
-    from lgk.devices.audio import Audio
+    from lgk.devices.registry import Registry
     from lgk.devices.proc import run, spawn_filter
-    return [Mouse(RatbagBackend()), Keyboard(run), Audio(run, spawn_filter)]
+    return Registry(run, spawn_filter, RatbagBackend)
 
 
 async def run() -> None:
-    daemon = Daemon(build_devices(), macro.InputManager())
+    registry = build_registry()
+    await registry.refresh()
+    daemon = Daemon([], macro.InputManager(), registry)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):

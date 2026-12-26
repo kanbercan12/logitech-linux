@@ -9,7 +9,7 @@ from evdev import ecodes
 log = logging.getLogger("lgk")
 REPEATS = ("once", "hold", "toggle")
 MIN_CYCLE = 0.01
-DEVICES = ((0x046d, 0xc33c), (0x046d, 0xc08b))  # G512, G502
+VENDOR = 0x046d  # Logitech
 VIRTUAL = (0x1209, 0x0001)  # kendi sanal aygıtlarımız
 MAX_RECORD = 500
 
@@ -138,8 +138,7 @@ class Grabber:
 class InputManager:
     """Logitech giriş aygıtlarını açar; atama varsa yakalar, gerisini aynen iletir."""
 
-    def __init__(self, ids=DEVICES):
-        self.ids = ids
+    def __init__(self):
         self.out = None
         self.player = Player(self._emit)
         self.grabber = Grabber({}, self.player)
@@ -182,7 +181,7 @@ class InputManager:
                 entry = self.open.get(path)
                 if entry is None:
                     dev = evdev.InputDevice(path)
-                    if (dev.info.vendor, dev.info.product) not in self.ids:
+                    if dev.info.vendor != VENDOR:
                         dev.close()
                         continue
                     entry = self.open[path] = {"path": path, "dev": dev, "ui": None, "task": None, "down": set()}

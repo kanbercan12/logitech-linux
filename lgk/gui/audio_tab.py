@@ -14,12 +14,13 @@ PRESETS = {"Düz": [0] * 10,
 
 
 class AudioTab(QWidget):
-    def __init__(self):
+    def __init__(self, device="audio"):
         super().__init__()
+        self.device = device
         self.layout_ = QVBoxLayout(self)
 
     def refresh(self):
-        client.call("device.state", {"id": "audio"}, self.load, self.message)
+        client.call("device.state", {"id": self.device}, self.load, self.message)
 
     def message(self, text):
         clear(self.layout_)
@@ -29,7 +30,7 @@ class AudioTab(QWidget):
         self.layout_.addStretch()
 
     def send(self, settings):
-        client.call("device.apply", {"id": "audio", "settings": settings}, parent=self)
+        client.call("device.apply", {"id": self.device, "settings": settings}, parent=self)
 
     def load(self, state):
         if not state["connected"]:

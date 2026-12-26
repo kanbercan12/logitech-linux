@@ -72,3 +72,16 @@ def test_save_captures_current_settings(tmp_path, monkeypatch):
     data = asyncio.run(main())
     assert data["profiles"]["yeni"]["devices"] == {"keyboard": {"mode": "static"}}
     assert data["default"] == "yeni"
+
+
+def test_old_settings_move_to_model_ids(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    old = Daemon([])
+    old.profiles["profiles"]["oyun"] = {"name": "oyun", "apps": [], "bindings": {},
+                                        "devices": {"mouse": {"a": 1}, "audio": {"c": 3}}}
+    from lgk import config
+    config.save("profiller", old.profiles)
+    config.save("son", {"keyboard": {"b": 2}})
+    d = Daemon([])
+    assert d.profiles["profiles"]["oyun"]["devices"] == {"mouse:c08b": {"a": 1}, "audio:0a9c": {"c": 3}}
+    assert d.last == {"keyboard:c33c": {"b": 2}}

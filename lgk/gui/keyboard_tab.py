@@ -22,13 +22,14 @@ def label(led: str) -> str:
 
 
 class KeyboardTab(QWidget):
-    def __init__(self):
+    def __init__(self, device="keyboard"):
         super().__init__()
+        self.device = device
         self.layout_ = QVBoxLayout(self)
         self.painted = {}
 
     def refresh(self):
-        client.call("device.state", {"id": "keyboard"}, self.load, self.message)
+        client.call("device.state", {"id": self.device}, self.load, self.message)
 
     def message(self, text):
         clear(self.layout_)
@@ -111,4 +112,4 @@ class KeyboardTab(QWidget):
         settings = {"mode": self.mode.currentData(), "color": self.color.rgb,
                     "brightness": self.brightness.value(), "speed": self.speed.value(),
                     "keys": self.painted}
-        client.call("device.apply", {"id": "keyboard", "settings": settings}, parent=self)
+        client.call("device.apply", {"id": self.device, "settings": settings}, parent=self)

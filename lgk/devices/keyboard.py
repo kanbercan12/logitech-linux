@@ -1,22 +1,31 @@
-"""G512 RGB: ışıklar openrgb komutuyla. Klavye durumu okunamaz, son uygulanan saklanır."""
+"""Klavye: ışıklar openrgb komutuyla. Klavye durumu okunamaz, son uygulanan saklanır."""
 import re
 import shlex
 
-from lgk.devices import usb
 
-NAME = "G512"
 COLOR_MODES = {"direct", "static", "breathing", "ripple"}
 DEFAULT = {"mode": "static", "color": [0, 255, 255], "brightness": 100, "speed": 50, "keys": {}}
 
 
-def parse_list(output: str) -> dict:
+def _plain(name: str) -> str:
+    return re.sub(r"logitech|[^a-z0-9]", "", name.lower())
+
+
+def parse_list(output: str, name: str = "G512") -> dict:
+    wanted = _plain(name)
     for block in re.split(r"(?m)^(?=\d+: )", output):
-        if NAME not in block.split("\n", 1)[0]:
+        title = block.split("\n", 1)[0].partition(": ")[2].strip()
+        kind = re.search(r"(?m)^\s+Type:\s+(.*)$", block)
+        # aynı adlı fare/alıcı kayıtları klavye sayılmaz
+        if (kind and kind[1].strip() != "Keyboard") or not _plain(title):
+            continue
+        if wanted not in _plain(title) and _plain(title) not in wanted:
             continue
         modes = re.search(r"(?m)^\s+Modes: (.*)$", block)
         leds = re.search(r"(?m)^\s+LEDs: (.*)$", block)
         if modes and leds:
-            return {"modes": shlex.split(modes[1].replace("[", "").replace("]", "")),
+            return {"name": title,
+                    "modes": shlex.split(modes[1].replace("[", "").replace("]", "")),
                     "leds": re.findall(r"'(.*?)'(?= |$)", leds[1].rstrip())}
     return {}
 
@@ -26,19 +35,21 @@ def hex_color(rgb: list) -> str:
 
 
 class Keyboard:
-    id = "keyboard"
+    kind = "keyboard"
     onboard = False
 
-    def __init__(self, run):
+    def __init__(self, run, id="keyboard", product="c33c", name="G512"):
         self.run, self.info = run, None
+        self.id, self.product, self.name = id, product, name
+        self.online = None  # tarayıcı doldurur
 
     def present(self) -> bool:
-        return usb.present("046d", "c33c")
+        return self.online is not False
 
     async def _info(self) -> dict:
         if not self.info:
             try:
-                self.info = parse_list(await self.run(["openrgb", "--noautoconnect", "-ld"]))
+                self.info = parse_list(await self.run(["openrgb", "--noautoconnect", "-ld"]), self.name)
             except OSError as e:
                 raise ValueError(f"OpenRGB çalıştırılamadı: {e}") from None
         return self.info
@@ -53,6 +64,9 @@ class Keyboard:
         except ValueError as e:
             out["error"] = str(e)
             return out
+        if not info and self.online:
+            out["error"] = ("Bu klavyede ışık ayarı yok (OpenRGB tanımıyor). "
+                            "Makro atamaları yine çalışır.")
         out["connected"] = bool(info)
         out["caps"] = info
         return out
@@ -65,7 +79,7 @@ class Keyboard:
         mode = next((m for m in info["modes"] if m.lower() == s["mode"].lower()), None)
         if mode is None:
             raise ValueError(f"Desteklenmeyen efekt: {s['mode']}")
-        args = ["openrgb", "--noautoconnect", "--device", NAME, "--mode", mode]
+        args = ["openrgb", "--noautoconnect", "--device", info["name"], "--mode", mode]
         if mode.lower() == "direct":
             keys, level = s["keys"], s["brightness"] / 100  # direct modda parlaklık renge işlenir
             args += ["--color", ",".join(

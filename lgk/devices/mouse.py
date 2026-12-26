@@ -1,19 +1,18 @@
-"""G502 HERO SE: ayarlar farenin kendi hafızasına ratbagd ile yazılır."""
-from lgk.devices import usb
-
+"""Fare: ayarlar farenin kendi hafızasına ratbagd ile yazılır."""
 MODES = ["off", "on", "cycle", "breathing"]
 TYPES = ["none", "button", "special", "key", "macro"]
 
 
 class Mouse:
-    id = "mouse"
+    kind = "mouse"
     onboard = True  # ayarlar cihazda saklanır, takılınca yeniden yazmak gerekmez
 
-    def __init__(self, backend):
-        self.backend = backend
+    def __init__(self, backend, id="mouse", product="c08b", name="Logitech G502 HERO"):
+        self.backend, self.id, self.product, self.name = backend, id, product, name
+        self.online = None  # tarayıcı doldurur
 
     def present(self) -> bool:
-        return usb.present("046d", "c08b")
+        return self.online is not False
 
     async def _read(self):
         try:
@@ -29,13 +28,17 @@ class Mouse:
             out["error"] = str(e)
             return out
         if not profiles:
+            if self.online:
+                out["error"] = ("Bu farede ayar desteği yok (libratbag tanımıyor). "
+                                "Makro atamaları yine çalışır.")
             return out
         active = next((p for p in profiles if p["active"]), profiles[0])
         out["connected"] = True
         out["caps"] = {
             "profiles": len(profiles),
             "report_rates": active["report_rates"],
-            "dpi_values": active["resolutions"][0]["values"],
+            "dpi_values": active["resolutions"][0]["values"] if active["resolutions"] else [],
+            "model": self.product,
             "buttons": [{"index": b["index"], "types": b["types"]} for b in active["buttons"]],
             "leds": [{"index": l["index"], "modes": l["modes"]} for l in active["leds"]],
         }

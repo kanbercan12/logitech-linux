@@ -64,13 +64,14 @@ class ActionBox(QComboBox):
 
 
 class MouseTab(QWidget):
-    def __init__(self):
+    def __init__(self, device="mouse"):
         super().__init__()
+        self.device = device
         self.layout_ = QVBoxLayout(self)
         self.state = None
 
     def refresh(self):
-        client.call("device.state", {"id": "mouse"}, self.load, self.message)
+        client.call("device.state", {"id": self.device}, self.load, self.message)
 
     def message(self, text):
         clear(self.layout_)
@@ -126,7 +127,9 @@ class MouseTab(QWidget):
         self.buttons = {}
         for key, mapping in s["buttons"].items():
             self.buttons[key] = ActionBox(mapping)
-            form.addRow(BUTTONS[int(key)] if int(key) < len(BUTTONS) else key, self.buttons[key])
+            i = int(key)  # ilk beş tuş her farede aynı; sonrakilerin adı modele göre değişir
+            known = i < (len(BUTTONS) if caps.get("model") == "c08b" else 5)
+            form.addRow(BUTTONS[i] if known else f"Tuş {i + 1}", self.buttons[key])
         self.layout_.addWidget(box)
 
         box = QGroupBox("Işıklar")
@@ -149,7 +152,8 @@ class MouseTab(QWidget):
             duration.setValue(cur["duration"])
             for w in (mode, color, QLabel("Parlaklık"), bright, QLabel("Süre"), duration):
                 row.addWidget(w)
-            form.addRow(LEDS[int(key)] if int(key) < len(LEDS) else key, row)
+            known = caps.get("model") == "c08b" and int(key) < len(LEDS)
+            form.addRow(LEDS[int(key)] if known else f"Işık {int(key) + 1}", row)
             self.leds[key] = (mode, color, bright, duration)
         self.layout_.addWidget(box)
 
@@ -159,7 +163,7 @@ class MouseTab(QWidget):
         self.layout_.addStretch()
 
     def switch_profile(self, index):
-        client.call("device.apply", {"id": "mouse", "settings": {"profile": index}},
+        client.call("device.apply", {"id": self.device, "settings": {"profile": index}},
                     lambda _: self.refresh(), parent=self)
 
     def nearest(self, value):
@@ -180,5 +184,5 @@ class MouseTab(QWidget):
         return out
 
     def apply(self):
-        client.call("device.apply", {"id": "mouse", "settings": self.settings()},
+        client.call("device.apply", {"id": self.device, "settings": self.settings()},
                     lambda _: self.refresh(), parent=self)

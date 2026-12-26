@@ -2,7 +2,7 @@
 pkgname=logitech-kontrol-git
 pkgver=r0
 pkgrel=1
-pkgdesc="G502 HERO SE, G512 RGB ve G432 için KDE Plasma yönetim programı (resmi olmayan)"
+pkgdesc="Logitech fare, klavye ve kulaklıklar için KDE Plasma yönetim programı (resmi olmayan)"
 arch=('any')
 url="https://github.com/kanbercan12/logitech-linux"
 license=('MIT')
