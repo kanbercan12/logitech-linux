@@ -6,6 +6,13 @@ Takılan her Logitech cihazı tanınır. Fare ayarları libratbag'in, klavye ı�
 OpenRGB'nin desteklediği modellerde açılır; makrolar hepsinde çalışır. Gerçek
 cihazda yalnız G502 HERO SE, G512 RGB ve G432 ile denendi.
 
+**Gereksinim:** Arch tabanlı bir dağıtım (CachyOS, Arch, EndeavourOS…) ve KDE
+Plasma. `install.sh` paketleri `pacman` ile kurar; gerçek makinede yalnız CachyOS
+üzerinde denendi.
+
+It's a Linux (KDE Plasma) control app for Logitech mice, keyboards and headsets;
+the interface is in Turkish.
+
 - İndir: `git clone https://github.com/kanbercan12/logitech-linux.git && cd logitech-linux`
 - Kur: `./install.sh` (parola penceresi açılır; kurulum klasörünü sonradan silme ya da taşıma)
 - Aç: uygulama menüsünde "Logitech Kontrol" ya da sistem tepsisindeki simge
