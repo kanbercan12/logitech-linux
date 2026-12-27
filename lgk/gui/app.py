@@ -28,6 +28,11 @@ class Window(QMainWindow):
         layout = QHBoxLayout(root)
         self.menu = QListWidget()
         self.menu.setFixedWidth(230)
+        # uzun cihaz adları kesilmesin, alt satıra insin
+        self.menu.setWordWrap(True)
+        self.menu.setTextElideMode(Qt.TextElideMode.ElideNone)
+        self.menu.setResizeMode(QListWidget.ResizeMode.Adjust)
+        self.menu.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.stack = QStackedWidget()
         layout.addWidget(self.menu)
         layout.addWidget(self.stack, 1)
